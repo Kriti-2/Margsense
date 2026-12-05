@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     violations_csv_path: str = str(
         BASE_DIR.parent / "jan to may police violation_anonymized791b166 (2).csv"
     )
+    violations_csv_url: str = ""
 
     fuel_burn_lph: float = 0.5
     fuel_cost_per_l: float = 103.0

@@ -59,6 +59,9 @@ class ViolationDataStore:
             self._df = self._enrich(self._generate_mock_data())
             return self._df
 
+        if not csv_path.is_file() and settings.violations_csv_url:
+            self._download_csv(settings.violations_csv_url, csv_path)
+
         if csv_path.is_file():
             logger.info("Loading violations from %s", csv_path)
             df = pd.read_csv(csv_path, low_memory=False)
@@ -69,6 +72,28 @@ class ViolationDataStore:
         logger.warning("CSV not found at %s — using seeded mock data.", csv_path)
         self._df = self._enrich(self._generate_mock_data())
         return self._df
+
+    @staticmethod
+    def _download_csv(url: str, dest: Path) -> None:
+        """Download violations CSV from remote URL (e.g. Azure Blob SAS) if missing locally."""
+        import httpx
+
+        tmp_path = dest.with_suffix(".csv.tmp")
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            logger.info("Downloading violations CSV to %s ...", dest)
+            with httpx.stream("GET", url, follow_redirects=True, timeout=180.0) as resp:
+                resp.raise_for_status()
+                with tmp_path.open("wb") as f:
+                    for chunk in resp.iter_bytes(chunk_size=1024 * 1024):
+                        if chunk:
+                            f.write(chunk)
+            tmp_path.replace(dest)
+            logger.info("Downloaded violations CSV (%d bytes)", dest.stat().st_size)
+        except Exception as exc:
+            logger.warning("Failed to download violations CSV from URL: %s", exc)
+            if tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
 
     def _clear_derived_caches(self) -> None:
         self._forecast_cache = None
