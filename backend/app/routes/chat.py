@@ -136,7 +136,18 @@ def get_cached_live_data() -> dict:
     top_alerts = severity_q[:3]
     alerts_text = "\n".join([f"- {a['severity']}: {a.get('reason', 'Alert')} at {a.get('location_name', 'Unknown')}" for a in top_alerts]) if top_alerts else "No alerts."
     
-    weather_info = realtime_payload.get("weather", {}).get("description", "Clear")
+    weather_obj = realtime_payload.get("weather") or {}
+    if weather_obj:
+        weather_info = (
+            f"{weather_obj.get('condition', 'Clear')} ({weather_obj.get('description', 'clear sky')}), "
+            f"{weather_obj.get('temperature_c', 'N/A')}°C, "
+            f"humidity {weather_obj.get('humidity_pct', 'N/A')}%, "
+            f"wind {weather_obj.get('wind_speed_kmh', 'N/A')} km/h, "
+            f"rain (1h) {weather_obj.get('rain_mm_1h', 0.0)} mm, "
+            f"risk multiplier {weather_obj.get('multiplier', 1.0)}x ({weather_obj.get('alert_level', 'NONE')})"
+        )
+    else:
+        weather_info = "Clear"
 
     # Fetch recidivism stubborn zones context
     try:
