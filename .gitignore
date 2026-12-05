@@ -18,6 +18,8 @@ frontend/dist/
 # Environment
 .env
 .env.local
+.env.azure
+backend/.env.azure
 
 # IDE / OS
 .vscode/
@@ -34,3 +36,8 @@ jan to may police violation_anonymized791b166 (2).csv
 
 # Cursor / local assets
 .cursor/
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3

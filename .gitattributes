@@ -1,1 +1,2 @@
 frontend/public/traffic[[:space:]]video/*.mp4 filter=lfs diff=lfs merge=lfs -text
+*.sh text eol=lf
