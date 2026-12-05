@@ -2,7 +2,7 @@
 
 **Bengaluru's AI-Powered Parking Congestion Intelligence & Traffic Enforcement Platform**
 
-**Live Deployment Demo:** [http://20.205.124.191.nip.io/](http://20.205.124.191.nip.io/)
+**Live Deployment Demo:** [[http://20.205.124.191.nip.io/](http://20.205.124.191.nip.io/](https://margsense-frontend.bravehill-9380f010.centralindia.azurecontainerapps.io/))
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=for-the-badge&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
