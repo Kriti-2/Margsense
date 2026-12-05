@@ -6,17 +6,25 @@ If your Azure Free Trial / Student subscription blocks VM creation (`NotAvailabl
 
 - **`margsense-api`** (`2 vCPU, 4 GiB RAM`): FastAPI + Prophet + APScheduler (`CELERY_ENABLED=false` so background cache warming & 30s live WebSocket ticks run in-process without needing a separate Redis/Celery cluster).
 - **`margsense-frontend`** (`0.25 vCPU, 0.5 GiB RAM`): Nginx serving the Vite React build and reverse-proxying `/api/*` + WebSocket `/api/live/ws` to `margsense-api`.
-- **Azure Container Registry (`Basic`)**: Builds both Docker images in Azure (`az acr build`), so you don't need Docker installed on your laptop.
+- **GitHub Actions + GHCR (`ghcr.io`)**: Builds and publishes both Docker images for free via `.github/workflows/publish-images.yml`, avoiding ACR Tasks (`TasksOperationsNotAllowed` on Azure for Students).
 
 ---
 
-## Step 1: Push Changes to GitHub (Windows PowerShell)
+## Step 1: Push Changes & Wait for GitHub Actions Image Build
+
+In Windows PowerShell (`c:\Projects\parksense`):
 
 ```powershell
-git add backend/app/config.py backend/app/data/loader.py frontend/Dockerfile.aca frontend/nginx.aca.conf.template deploy/azure/aca/
-git commit -m "chore: add Azure Container Apps deployment setup"
+git add .github/workflows/publish-images.yml backend/app/config.py backend/app/data/loader.py frontend/Dockerfile.aca frontend/nginx.aca.conf.template deploy/azure/aca/
+git commit -m "chore: build ACA images via GitHub Actions"
 git push origin main
 ```
+
+1. Open your GitHub repository → **Actions** tab → wait for **Build & Publish Container Images** to turn green (~3–5 minutes).
+2. Make both GHCR packages public so Azure Container Apps can pull them without credentials:
+   - Open your GitHub profile **Packages** tab (`https://github.com/Kriti-2?tab=packages`).
+   - Open **`margsense-api`** → **Package settings** → **Change visibility** → **Public**.
+   - Open **`margsense-frontend`** → **Package settings** → **Change visibility** → **Public**.
 
 ---
 
@@ -25,8 +33,8 @@ git push origin main
 Open [https://shell.azure.com](https://shell.azure.com) (stay in **PowerShell** mode `PS /home/...>`):
 
 ```powershell
-git clone https://github.com/Kriti-2/Margsense.git margsense
-cd margsense
+cd ~/margsense
+git pull
 .\deploy\azure\aca\deploy-aca.ps1
 ```
 

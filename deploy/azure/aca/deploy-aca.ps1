@@ -1,26 +1,24 @@
 <#
 .SYNOPSIS
-  Build and deploy MargSense (Frontend + FastAPI Backend) to Azure Container Apps.
-  Designed to run directly in Azure Cloud Shell (PowerShell) with zero local Docker required.
+  Deploy MargSense (Frontend + FastAPI Backend) to Azure Container Apps using prebuilt GHCR images.
+  Bypasses ACR Tasks (disabled on Azure for Students) and VM SKU limits.
 #>
 param(
     [string]$ResourceGroup = "margsense-aca-rg",
     [string]$Location = "centralindia",
     [string]$EnvName = "margsense-env",
-    [string]$AcrName = "",
+    [string]$ApiImage = "ghcr.io/kriti-2/margsense-api:latest",
+    [string]$FrontendImage = "ghcr.io/kriti-2/margsense-frontend:latest",
+    [string]$RegistryServer = "",
+    [string]$RegistryUsername = "",
+    [string]$RegistryPassword = "",
     [string]$ViolationsCsvUrl = "",
     [string]$GeminiApiKey = "",
     [string]$TomtomApiKey = "",
-    [string]$WeatherApiKey = "",
-    [string]$MapmyIndiaKey = ""
+    [string]$WeatherApiKey = ""
 )
 
 $ErrorActionPreference = "Stop"
-
-if (-not $AcrName) {
-    $suffix = -join ((48..57) + (97..122) | Get-Random -Count 6 | ForEach-Object { [char]$_ })
-    $AcrName = "margsenseacr$suffix"
-}
 
 function New-RandomHex([int]$bytes = 32) {
     $buf = New-Object byte[] $bytes
@@ -33,9 +31,8 @@ $ingestApiKey = New-RandomHex 16
 $officerPassword = "Ms-" + (New-RandomHex 6)
 $ingestPassword = "Ing-" + (New-RandomHex 6)
 
-Write-Host "==> Ensuring Azure providers are registered (Microsoft.App, ContainerRegistry, OperationalInsights)..."
+Write-Host "==> Ensuring Azure providers are registered (Microsoft.App, OperationalInsights)..."
 az provider register --namespace Microsoft.App --wait | Out-Null
-az provider register --namespace Microsoft.ContainerRegistry --wait | Out-Null
 az provider register --namespace Microsoft.OperationalInsights --wait | Out-Null
 
 Write-Host "==> Ensuring containerapp CLI extension is installed..."
@@ -45,31 +42,20 @@ Write-Host "==> Creating resource group: $ResourceGroup ($Location)"
 az group create --name $ResourceGroup --location $Location --output none
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "==> Creating Azure Container Registry: $AcrName"
-az acr create --resource-group $ResourceGroup --name $AcrName --sku Basic --admin-enabled true --output none
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-$acrLoginServer = az acr show --name $AcrName --query loginServer -o tsv
-$acrUser = az acr credential show --name $AcrName --query username -o tsv
-$acrPass = az acr credential show --name $AcrName --query "passwords[0].value" -o tsv
-
-Write-Host "==> Building backend image in Azure Container Registry..."
-az acr build --registry $AcrName --image margsense-api:latest ./backend
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-Write-Host "==> Building frontend image in Azure Container Registry..."
-$buildArgs = @("--build-arg", "VITE_API_URL=/api")
-if ($MapmyIndiaKey) {
-    $buildArgs += @("--build-arg", "VITE_MAPMYINDIA_API_KEY=$MapmyIndiaKey")
-}
-az acr build --registry $AcrName --image margsense-frontend:latest --file ./frontend/Dockerfile.aca @buildArgs ./frontend
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
 Write-Host "==> Creating Container Apps Environment: $EnvName"
 az containerapp env create --name $EnvName --resource-group $ResourceGroup --location $Location --output none
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "==> Deploying margsense-api (2 vCPU, 4 GiB RAM)..."
+$regArgs = @()
+if ($RegistryServer -and $RegistryUsername -and $RegistryPassword) {
+    $regArgs = @(
+        "--registry-server", $RegistryServer,
+        "--registry-username", $RegistryUsername,
+        "--registry-password", $RegistryPassword
+    )
+}
+
+Write-Host "==> Deploying margsense-api (2 vCPU, 4 GiB RAM) from $ApiImage..."
 $apiEnvVars = @(
     "APP_ENV=production",
     "DEBUG=false",
@@ -92,10 +78,8 @@ az containerapp create `
     --name margsense-api `
     --resource-group $ResourceGroup `
     --environment $EnvName `
-    --image "$acrLoginServer/margsense-api:latest" `
-    --registry-server $acrLoginServer `
-    --registry-username $acrUser `
-    --registry-password $acrPass `
+    --image $ApiImage `
+    @regArgs `
     --target-port 8000 `
     --ingress external `
     --cpu 2.0 `
@@ -109,15 +93,13 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $apiFqdn = az containerapp show --name margsense-api --resource-group $ResourceGroup --query properties.configuration.ingress.fqdn -o tsv
 
-Write-Host "==> Deploying margsense-frontend (0.25 vCPU, 0.5 GiB RAM)..."
+Write-Host "==> Deploying margsense-frontend (0.25 vCPU, 0.5 GiB RAM) from $FrontendImage..."
 az containerapp create `
     --name margsense-frontend `
     --resource-group $ResourceGroup `
     --environment $EnvName `
-    --image "$acrLoginServer/margsense-frontend:latest" `
-    --registry-server $acrLoginServer `
-    --registry-username $acrUser `
-    --registry-password $acrPass `
+    --image $FrontendImage `
+    @regArgs `
     --target-port 80 `
     --ingress external `
     --cpu 0.25 `
@@ -146,4 +128,3 @@ Write-Host "  Officer Username : officer"
 Write-Host "  Officer Password : $officerPassword"
 Write-Host "  Ingest API Key   : $ingestApiKey"
 Write-Host "============================================================"
-
